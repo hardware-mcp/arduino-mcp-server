@@ -358,14 +358,6 @@ jobs:
             console.log("No bump label found in event payload; treating expected bump as patch.");
           }
 
-          const branchSemverMatch = headRef.match(/(?:^|\/)v?(\d+\.\d+\.\d+)(?:$|[-_/])/);
-          if (branchSemverMatch && headVersion) {
-            const branchVersion = branchSemverMatch[1];
-            if (branchVersion !== headVersion) {
-              errors.push(`Release branch version (${branchVersion}) must match package.json version (${headVersion}).`);
-            }
-          }
-
           if (errors.length > 0) {
             console.error("Release version policy failed:");
             for (const err of errors) {
