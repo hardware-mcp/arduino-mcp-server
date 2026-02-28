@@ -5,7 +5,7 @@
   "type": "module",
   "main": "build/index.js",
   "bin": {
-    "arduino-mcp-server": "./build/index.js"
+    "arduino-mcp-server": "build/index.js"
   },
   "files": [
     "build",
