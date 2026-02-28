@@ -1,4 +1,4 @@
-name: Main PR Policy
+name: Release PR Policy
 
 on:
   pull_request:
