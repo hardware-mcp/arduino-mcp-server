@@ -15,7 +15,7 @@ on:
 permissions:
   contents: write
   issues: write
-  pull-requests: read
+  pull-requests: write
 
 jobs:
   require-release-source-branch:
@@ -77,13 +77,21 @@ jobs:
               return;
             }
 
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number,
-              labels: ["release/patch"]
-            });
-            core.info("Added default label release/patch.");
+            try {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number,
+                labels: ["release/patch"]
+              });
+              core.info("Added default label release/patch.");
+            } catch (error) {
+              if (error?.status === 403) {
+                core.warning("No permission to add labels with this GITHUB_TOKEN in this PR context. Continuing without auto-label.");
+                return;
+              }
+              throw error;
+            }
 
       - name: Auto-bump versions from PR label
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
