@@ -36,8 +36,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+
+      - name: Fetch base commit for version comparison
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git remote add upstream "https://github.com/${{ github.repository }}.git"
+          git fetch --no-tags upstream "$BASE_SHA" || true
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=2000 upstream "${{ github.base_ref }}"
+          fi
+          git cat-file -e "$BASE_SHA^{commit}"
 
       - name: Auto-bump versions from PR label
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
@@ -287,7 +299,7 @@ jobs:
             }
           }
 
-          const branchSemverMatch = headRef.match(/(?:^|\/)v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:$|[-_/])/);
+          const branchSemverMatch = headRef.match(/(?:^|\/)v?(\d+\.\d+\.\d+)(?:$|[-_/])/);
           if (branchSemverMatch && headVersion) {
             const branchVersion = branchSemverMatch[1];
             if (branchVersion !== headVersion) {

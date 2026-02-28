@@ -67,15 +67,20 @@ jobs:
           console.log("Version/manifest validation passed.");
           NODE
 
-      - name: Ensure npm version has not already been published
+      - name: Check npm publication state
+        id: npm_state
         run: |
           PKG_NAME="$(node -p "require('./package.json').name")"
           PKG_VERSION="$(node -p "require('./package.json').version")"
+          echo "name=${PKG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
           if npm view "${PKG_NAME}@${PKG_VERSION}" version > /dev/null 2>&1; then
-            echo "Version ${PKG_NAME}@${PKG_VERSION} is already published. Bump version before merging release branch."
-            exit 1
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "Version ${PKG_NAME}@${PKG_VERSION} is already published on npm. Skipping npm publish step."
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+            echo "Version ${PKG_NAME}@${PKG_VERSION} is not yet published."
           fi
-          echo "Version ${PKG_NAME}@${PKG_VERSION} is not yet published."
 
       - name: Typecheck
         run: npm run typecheck
@@ -84,9 +89,14 @@ jobs:
         run: npm run build
 
       - name: Publish package to npm
+        if: steps.npm_state.outputs.already_published != 'true'
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Verify package exists on npm
+        run: |
+          npm view "${{ steps.npm_state.outputs.name }}@${{ steps.npm_state.outputs.version }}" version
 
       - name: Install mcp-publisher
         run: |
