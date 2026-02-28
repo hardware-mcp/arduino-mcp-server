@@ -1,0 +1,24 @@
+name: Main PR Policy
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+jobs:
+  require-release-source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce release/* source branch for main
+        run: |
+          echo "Base branch: ${{ github.base_ref }}"
+          echo "Head branch: ${{ github.head_ref }}"
+          if [[ ! "${{ github.head_ref }}" =~ ^release/ ]]; then
+            echo "Only release/* branches may be merged into main."
+            exit 1
+          fi

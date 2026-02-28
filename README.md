@@ -122,3 +122,23 @@ curl --request POST `
   --header "Content-Type: application/json" `
   --data-binary "@server.json"
 ```
+
+## CI/CD Automation
+This repo includes two GitHub Actions workflows:
+
+- `.github/workflows/main-pr-policy.yml`
+  - Runs on PRs to `main`
+  - Fails unless source branch matches `release/*`
+- `.github/workflows/release-publish.yml`
+  - Runs on `push` to `main`
+  - Validates manifest/version alignment
+  - Publishes npm package
+  - Publishes `server.json` to MCP registry via `mcp-publisher` + GitHub OIDC
+
+### Required repository settings
+1. Configure branch protection for `main`:
+   - Require pull requests
+   - Disallow direct pushes
+   - Require status check: `require-release-source-branch`
+2. Add secret:
+   - `NPM_TOKEN` (automation token or granular token with publish permission)
