@@ -57,9 +57,9 @@ jobs:
           const inferExpectedBumpFromLabels = (allLabels) => {
             const normalized = new Set(allLabels);
             const candidates = [
-              ["major", ["major", "release:major", "version:major"]],
-              ["minor", ["minor", "release:minor", "version:minor"]],
-              ["patch", ["patch", "release:patch", "version:patch"]]
+              ["major", ["major", "release:major", "release/major", "version:major", "version/major"]],
+              ["minor", ["minor", "release:minor", "release/minor", "version:minor", "version/minor"]],
+              ["patch", ["patch", "release:patch", "release/patch", "version:patch", "version/patch"]]
             ];
             const matched = candidates
               .filter(([, keys]) => keys.some((k) => normalized.has(k)))
@@ -206,9 +206,9 @@ jobs:
           const inferExpectedBumpFromLabels = (allLabels) => {
             const normalized = new Set(allLabels);
             const candidates = [
-              ["major", ["major", "release:major", "version:major"]],
-              ["minor", ["minor", "release:minor", "version:minor"]],
-              ["patch", ["patch", "release:patch", "version:patch"]]
+              ["major", ["major", "release:major", "release/major", "version:major", "version/major"]],
+              ["minor", ["minor", "release:minor", "release/minor", "version:minor", "version/minor"]],
+              ["patch", ["patch", "release:patch", "release/patch", "version:patch", "version/patch"]]
             ];
 
             const matched = candidates
