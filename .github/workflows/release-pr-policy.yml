@@ -12,6 +12,10 @@ on:
       - labeled
       - unlabeled
 
+permissions:
+  contents: write
+  pull-requests: read
+
 jobs:
   require-release-source-branch:
     runs-on: ubuntu-latest
@@ -32,20 +36,116 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.head_ref }}
           fetch-depth: 0
+
+      - name: Auto-bump versions from PR label
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const { execSync } = require("node:child_process");
+
+          const baseSha = process.env.BASE_SHA;
+          const headRef = process.env.HEAD_REF || "";
+          const labels = JSON.parse(process.env.PR_LABELS_JSON || "[]").map((l) => String(l).toLowerCase());
+
+          const inferExpectedBumpFromLabels = (allLabels) => {
+            const normalized = new Set(allLabels);
+            const candidates = [
+              ["major", ["major", "release:major", "version:major"]],
+              ["minor", ["minor", "release:minor", "version:minor"]],
+              ["patch", ["patch", "release:patch", "version:patch"]]
+            ];
+            const matched = candidates
+              .filter(([, keys]) => keys.some((k) => normalized.has(k)))
+              .map(([name]) => name);
+            if (matched.length !== 1) {
+              return { expected: null, matched };
+            }
+            return { expected: matched[0], matched };
+          };
+
+          const bump = (baseVersion, bumpType) => {
+            const [core] = baseVersion.split("-", 1);
+            const [major, minor, patch] = core.split(".").map((n) => Number.parseInt(n, 10));
+            if (bumpType === "major") return `${major + 1}.0.0`;
+            if (bumpType === "minor") return `${major}.${minor + 1}.0`;
+            return `${major}.${minor}.${patch + 1}`;
+          };
+
+          const { expected } = inferExpectedBumpFromLabels(labels);
+          if (!expected) {
+            console.log("No single valid bump label found. Skipping auto-bump.");
+            process.exit(0);
+          }
+
+          const basePkg = JSON.parse(execSync(`git show ${baseSha}:package.json`, { encoding: "utf8" }));
+          const targetVersion = bump(basePkg.version, expected);
+
+          const pkgPath = "package.json";
+          const serverPath = "server.json";
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+          const server = JSON.parse(fs.readFileSync(serverPath, "utf8"));
+
+          const matchingPackage = Array.isArray(server.packages)
+            ? server.packages.find((p) => p.identifier === pkg.name) ?? server.packages[0]
+            : null;
+
+          const alreadyAligned =
+            pkg.version === targetVersion &&
+            server.version === targetVersion &&
+            matchingPackage &&
+            matchingPackage.version === targetVersion;
+
+          if (alreadyAligned) {
+            console.log(`Versions already aligned to ${targetVersion}. No auto-bump needed.`);
+            process.exit(0);
+          }
+
+          console.log(`Auto-bumping versions to ${targetVersion} from label ${expected}.`);
+          execSync(`npm version ${targetVersion} --no-git-tag-version`, { stdio: "inherit" });
+
+          const updatedServer = JSON.parse(fs.readFileSync(serverPath, "utf8"));
+          updatedServer.version = targetVersion;
+          if (Array.isArray(updatedServer.packages) && updatedServer.packages.length > 0) {
+            const idx = updatedServer.packages.findIndex((p) => p.identifier === pkg.name);
+            const packageIndex = idx >= 0 ? idx : 0;
+            updatedServer.packages[packageIndex].version = targetVersion;
+          }
+          fs.writeFileSync(serverPath, `${JSON.stringify(updatedServer, null, 2)}\n`);
+
+          execSync('git config user.name "github-actions[bot]"');
+          execSync('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"');
+          execSync("git add package.json package-lock.json server.json");
+
+          try {
+            execSync("git diff --cached --quiet");
+            console.log("No changes staged after auto-bump.");
+            process.exit(0);
+          } catch {
+            // staged changes exist
+          }
+
+          execSync(`git commit -m "chore(release): auto-bump version to ${targetVersion} from ${expected} label [skip ci]"`, { stdio: "inherit" });
+          execSync(`git push origin HEAD:${headRef}`, { stdio: "inherit" });
+          NODE
 
       - name: Validate release version policy
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.head_ref }}
           PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: |
           node <<'NODE'
           const { execSync } = require("node:child_process");
+          const fs = require("node:fs");
 
           const baseSha = process.env.BASE_SHA;
-          const headSha = process.env.HEAD_SHA;
           const headRef = process.env.HEAD_REF || "";
           const labels = JSON.parse(process.env.PR_LABELS_JSON || "[]").map((l) => String(l).toLowerCase());
 
@@ -123,13 +223,16 @@ jobs:
           };
 
           const baseVersionRaw = readVersionFromCommit(baseSha, "package.json");
-          const headVersionRaw = readVersionFromCommit(headSha, "package.json");
+          const headPkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const baseServerVersionRaw = readVersionFromCommit(baseSha, "server.json");
-          const headServerVersionRaw = readVersionFromCommit(headSha, "server.json");
-          const headServerPackageVersionRaw = execSync(`git show ${headSha}:server.json`, { encoding: "utf8" });
+          const headServer = JSON.parse(fs.readFileSync("server.json", "utf8"));
+          const headVersionRaw = headPkg.version;
+          const headServerVersionRaw = headServer.version;
           const headServerPackageVersion = (() => {
-            const parsed = JSON.parse(headServerPackageVersionRaw);
-            return parsed?.packages?.[0]?.version;
+            const targetPkg = Array.isArray(headServer.packages)
+              ? headServer.packages.find((p) => p.identifier === headPkg.name) ?? headServer.packages[0]
+              : null;
+            return targetPkg?.version;
           })();
 
           const baseVersion = normalize(baseVersionRaw);

@@ -97,7 +97,6 @@ npm run dev
 ## Release
 - PRs into `main` must come from `release/*` branches.
 - PRs must include exactly one bump label: `patch`, `minor`, or `major`.
-- CI publishes npm and MCP registry metadata on merge to `main`.
 
 ## License
 MIT, see [LICENSE](LICENSE).
