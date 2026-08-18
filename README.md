@@ -1,3 +1,5 @@
+[![MseeP.ai Security Assessment Badge](https://mseep.net/pr/hardware-mcp-arduino-mcp-server-badge.png)](https://mseep.ai/app/hardware-mcp-arduino-mcp-server)
+
 # arduino-mcp-server
 
 [![npm version](https://img.shields.io/npm/v/arduino-mcp-server)](https://www.npmjs.com/package/arduino-mcp-server)
